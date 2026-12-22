@@ -1,0 +1,23 @@
+'use strict';
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const project=path.resolve(__dirname,'..');const names=['sx','sy','txy','angle','unit','e0','emid','elast','young','poisson','rosette','stressResults','mohr','element','elementCaption','mohrCoordinates','strainResults','rosetteSvg','strainSvg','stressError','strainError','midLabel','lastLabel','testSummary','tableArea','stressExample','stressReset','stressCalc','strainExample','strainReset','strainCalc','runTests','zoomIn','zoomOut','zoomReset'];
+const initial={sx:'80',sy:'20',txy:'30',angle:'30',unit:'1',e0:'500',emid:'300',elast:'100',young:'200',poisson:'.3',rosette:'rect'};
+const elements={};
+function el(id){return {id,value:initial[id]||'',textContent:'',innerHTML:'',hidden:false,dataset:{},listeners:{},previousElementSibling:{textContent:id},classList:{toggle(){},contains(){return false}},selectedOptions:[{textContent:'MPa'}],addEventListener(evt,fn){this.listeners[evt]=fn},fire(evt){assert.ok(this.listeners[evt],`${id} missing ${evt} handler`);this.listeners[evt]()}}}
+names.forEach(id=>elements[id]=el(id));
+const tabs=['stress','strain','validation','guide'].map(id=>{const a=el(id+'Tab');a.dataset.tab=id;return a});
+const views=tabs.map(a=>{const b=el(a.dataset.tab);b.id=a.dataset.tab;return b});
+const document={getElementById(id){return elements[id]||null},querySelectorAll(s){if(s==='[data-tab]')return tabs;if(s==='.view')return views;return []}};
+const context=vm.createContext({window:null,document,console,Math,Number,Error});context.window=context;
+for(const file of ['stress.js','strain.js','visualizations.js','validation.js','app.js'])vm.runInContext(fs.readFileSync(path.join(project,'js',file),'utf8'),context,{filename:file});
+assert.match(elements.mohr.innerHTML,/circle/);assert.match(elements.mohrCoordinates.textContent,/Selected/);assert.match(elements.element.innerHTML,/polygon/);assert.match(elements.rosetteSvg.innerHTML,/ε45/);assert.match(elements.strainSvg.innerHTML,/Principal/);assert.match(elements.testSummary.textContent,/36 \/ 36/);
+elements.txy.value='-30';elements.txy.fire('input');assert.equal(elements.stressError.hidden,true);assert.match(elements.stressResults.innerHTML,/Transformed τnt/);
+elements.angle.value='';elements.angle.fire('input');assert.equal(elements.stressError.hidden,false);
+elements.stressExample.fire('click');assert.equal(elements.angle.value,30);assert.equal(elements.stressError.hidden,true);
+elements.zoomIn.fire('click');elements.zoomReset.fire('click');elements.zoomOut.fire('click');
+elements.rosette.value='delta';elements.rosette.fire('input');assert.equal(elements.midLabel.textContent,'ε₆₀ (με)');
+elements.strainExample.fire('click');assert.match(elements.strainResults.innerHTML,/411.963/);
+elements.poisson.value='.5';elements.poisson.fire('input');assert.equal(elements.strainError.hidden,false);
+elements.strainReset.fire('click');assert.equal(elements.strainError.hidden,true);
+elements.runTests.fire('click');tabs[2].fire('click');elements.stressCalc.fire('click');elements.strainCalc.fire('click');elements.stressReset.fire('click');
+console.log('PASS simulated dashboard initialization, SVG generation, 4 tabs, 3 zoom buttons, reactive inputs, invalid-input messages, example/reset/recalculate, verification');
